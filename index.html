@@ -46,6 +46,12 @@
   canvas#qr{background:#fff;border-radius:10px;max-width:100%;image-rendering:pixelated}
   #qrinfo{color:var(--mut);font-size:13px;margin:8px 0 2px}
   .tips{color:var(--mut);font-size:13px;line-height:1.6;text-align:left;margin:10px 0 0;padding-left:18px}
+  .hist{margin:4px 0 6px}
+  .histh{color:var(--mut);font-size:13px;margin-bottom:6px}
+  #hist{list-style:none;margin:0;padding:0}
+  #hist li{padding:10px 0;border-top:1px solid var(--line);font-size:14px;line-height:1.45}
+  #hist li small{display:block;color:var(--mut);font-size:12px;margin-top:2px}
+  #hist li.none{color:var(--mut);border-top:0;padding-top:2px}
   details{margin-top:6px;color:var(--mut);font-size:13px}
   summary{cursor:pointer;padding:8px 0}
   textarea{width:100%;height:110px;font-size:11px;background:#0a1228;color:#cfe;border:1px solid var(--line);border-radius:8px;padding:8px}
@@ -61,6 +67,16 @@
   </header>
 
   <div id="msg"></div>
+
+  <div class="card" id="home" style="display:none">
+    <div class="step"><div class="num done">✓</div><div style="flex:1;min-width:0">
+      <h2 data-i="homeTitle"></h2>
+      <p data-i="homeSub"></p>
+      <div class="hist"><div class="histh" data-i="histTitle"></div><ul id="hist"></ul></div>
+      <button class="sub" id="reg" type="button" data-i="rereg"></button>
+      <button class="sub" id="clr" type="button" data-i="clear"></button>
+    </div></div>
+  </div>
 
   <div class="card" id="iosCard" style="display:none">
     <div class="step"><div class="num">!</div><div>
@@ -129,7 +145,9 @@ const T = {
     denied: '알림이 차단되어 있습니다. 폰 설정에서 이 앱(또는 사이트)의 알림을 허용한 뒤 다시 눌러 주세요.',
     done: '알림이 켜졌습니다. 아래 QR을 PC 카메라에 보여 주세요.',
     working: '알림을 설정하는 중…', fail: '오류: ',
-    localDone: '이 폰에서 시험 알림을 띄웠습니다.', localBody: '이 폰에서 알림이 표시됩니다.'
+    localDone: '이 폰에서 시험 알림을 띄웠습니다.', localBody: '이 폰에서 알림이 표시됩니다.',
+    homeTitle: '알림이 켜져 있습니다', homeSub: 'PC에서 이 폰으로 알림이 옵니다. 이 화면은 알림을 눌렀을 때 보이는 화면입니다.',
+    histTitle: '최근 알림', none: '아직 받은 알림이 없습니다.', rereg: 'PC에 다시 등록하기', clear: '기록 지우기'
   },
   en: {
     sub: 'PC alert pairing', lang: '한국어',
@@ -145,7 +163,9 @@ const T = {
     denied: 'Notifications are blocked. Allow them for this app (or site) in your phone settings, then try again.',
     done: 'Notifications are on. Now show the QR below to your PC camera.',
     working: 'Setting up notifications...', fail: 'Error: ',
-    localDone: 'A test notification was shown on this phone.', localBody: 'Notifications work on this phone.'
+    localDone: 'A test notification was shown on this phone.', localBody: 'Notifications work on this phone.',
+    homeTitle: 'Notifications are on', homeSub: 'Alerts from your PC arrive on this phone. This is the screen you see when you tap an alert.',
+    histTitle: 'Recent alerts', none: 'No alerts received yet.', rereg: 'Pair with the PC again', clear: 'Clear history'
   }
 };
 let lang = (localStorage.getItem('fa_lang') || (navigator.language || 'en')).toLowerCase().startsWith('ko') ? 'ko' : 'en';
@@ -251,9 +271,60 @@ $('copy').onclick = async () => {
   say('ok', t('copied'));
 };
 
-applyLang();
-if (!KEY) say('warn', t('nokey'));
-else if (isIOS && !standalone) { $('iosCard').style.display = 'block'; }
+// ---- alert history (kept only on this phone; the service worker writes it, this page reads it) ----
+function idb() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open('fa', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('alerts', { keyPath: 'id', autoIncrement: true });
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+}
+async function readAlerts() {
+  const db = await idb();
+  return new Promise((res, rej) => {
+    const q = db.transaction('alerts').objectStore('alerts').getAll();
+    q.onsuccess = () => res(q.result.reverse()); q.onerror = () => rej(q.error);
+  });
+}
+async function clearAlerts() {
+  const db = await idb();
+  return new Promise(res => { const tx = db.transaction('alerts', 'readwrite'); tx.objectStore('alerts').clear(); tx.oncomplete = () => res(); });
+}
+async function renderHome() {
+  const ul = $('hist'); ul.innerHTML = '';
+  let list = [];
+  try { list = await readAlerts(); } catch (_) {}
+  if (!list.length) { const li = document.createElement('li'); li.className = 'none'; li.textContent = t('none'); ul.appendChild(li); }
+  list.slice(0, 20).forEach(a => {
+    const li = document.createElement('li');
+    li.textContent = a.body || a.title || '';
+    const sm = document.createElement('small');
+    sm.textContent = new Date(a.t).toLocaleString(lang === 'ko' ? 'ko-KR' : undefined);
+    li.appendChild(sm); ul.appendChild(li);
+  });
+}
+function showHome(on) {
+  $('home').style.display = on ? 'block' : 'none';
+  $('c1').style.display = $('c2').style.display = on ? 'none' : 'block';
+  if (on) { $('iosCard').style.display = 'none'; $('msg').className = ''; renderHome(); }
+}
+$('reg').onclick = () => { showHome(false); if (!KEY) say('warn', t('nokey')); else $('msg').className = ''; };
+$('clr').onclick = async () => { await clearAlerts(); renderHome(); };
+
+async function init() {
+  applyLang();
+  if ('serviceWorker' in navigator && 'PushManager' in window) {
+    try {
+      const reg = await navigator.serviceWorker.getRegistration();
+      const sub = reg && await reg.pushManager.getSubscription();
+      if (sub) { showHome(true); return; }     // already set up: show the status screen, not the pairing steps
+    } catch (_) {}
+  }
+  if (!KEY) say('warn', t('nokey'));
+  else if (isIOS && !standalone) { $('iosCard').style.display = 'block'; }
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && $('home').style.display === 'block') renderHome(); });
+init();
 </script>
 </body>
 </html>
