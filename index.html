@@ -130,6 +130,15 @@ const ua = navigator.userAgent;
 const isIOS = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 
+function installCard(on) {
+  const c = $('iosCard');
+  if (!on) { c.style.display = 'none'; return; }
+  const k = isIOS ? ['ios1', 'ios2', 'ios3'] : ['andr1', 'andr2', 'andr3'];
+  const li = c.querySelectorAll('li');
+  li.forEach((el, i) => { el.dataset.i = k[i]; el.innerHTML = t(k[i]); });
+  c.style.display = 'block';
+}
+
 const T = {
   ko: {
     sub: 'PC 알림 연결', lang: 'English',
@@ -138,7 +147,8 @@ const T = {
     tip1: '화면 밝기를 최대로 올리세요.', tip2: 'QR이 카메라 화면 가운데에 크게 보이도록 가만히 들고 계세요.', tip3: 'QR이 계속 바뀌는 것은 정상입니다. 몇 초 안에 등록됩니다.',
     one: '한 장짜리 QR로 바꾸기', many: '여러 장 QR로 바꾸기 (잘 읽힘)', part: (i, n) => '조각 ' + i + ' / ' + n,
     adv: '고급', localTest: '이 폰에서 알림 시험', manualP: 'QR이 안 읽힐 때는 아래 정보를 복사해 PC 프로그램에 붙여 넣으세요.', copy: '복사', copied: '복사했습니다.',
-    iosTitle: '아이폰은 먼저 홈 화면에 추가하세요', ios1: 'Safari 하단의 공유 버튼(□↑)을 누릅니다.', ios2: '"홈 화면에 추가"를 누릅니다.', ios3: '홈 화면에 생긴 FaceAuth 아이콘으로 다시 열어 주세요.',
+    iosTitle: '먼저 홈 화면에 추가하세요', ios1: 'Safari 하단의 공유 버튼(□↑)을 누릅니다.', ios2: '"홈 화면에 추가"를 누릅니다.', ios3: '홈 화면에 생긴 FaceAuth 아이콘으로 다시 열어 주세요.',
+    andr1: '브라우저 메뉴(⋮ 또는 ≡)를 엽니다.', andr2: '"홈 화면에 추가"(또는 "앱 설치")를 누릅니다.', andr3: '홈 화면에 생긴 FaceAuth 아이콘으로 다시 열어 주세요.',
     foot: '이 페이지는 개인 정보를 저장하거나 서버로 보내지 않습니다.<br>알림 정보는 이 폰의 화면 QR을 통해서만 PC로 전달됩니다.',
     nokey: 'PC의 FaceAuth 설정 프로그램에 나온 QR로 이 페이지를 열어 주세요.',
     nosupport: '이 브라우저는 알림을 지원하지 않습니다. 안드로이드는 Chrome이나 삼성 인터넷, 아이폰은 Safari(홈 화면 추가)를 사용하세요.',
@@ -156,7 +166,8 @@ const T = {
     tip1: 'Turn the screen brightness to maximum.', tip2: 'Hold the phone still so the QR fills the middle of the camera view.', tip3: 'The QR keeps changing - that is normal. It registers within a few seconds.',
     one: 'Switch to a single QR', many: 'Switch to multi-part QR (reads better)', part: (i, n) => 'Part ' + i + ' / ' + n,
     adv: 'Advanced', localTest: 'Test a notification on this phone', manualP: 'If the QR cannot be read, copy the text below and paste it into the PC program.', copy: 'Copy', copied: 'Copied.',
-    iosTitle: 'On iPhone, add this page to the Home Screen first', ios1: 'Tap the Share button in Safari (square with an arrow).', ios2: 'Tap "Add to Home Screen".', ios3: 'Open the FaceAuth icon on your Home Screen and continue there.',
+    iosTitle: 'First, add this page to your Home Screen', ios1: 'Tap the Share button in Safari (square with an arrow).', ios2: 'Tap "Add to Home Screen".', ios3: 'Open the FaceAuth icon on your Home Screen and continue there.',
+    andr1: 'Open the browser menu (⋮ or ≡).', andr2: 'Tap "Add to Home screen" (or "Install app").', andr3: 'Open the FaceAuth icon on your Home screen and continue there.',
     foot: 'This page stores no personal data and sends nothing to any server.<br>Pairing data reaches your PC only through the QR on this phone\'s screen.',
     nokey: 'Open this page from the QR code shown in the FaceAuth setup program on your PC.',
     nosupport: 'This browser does not support notifications. Use Chrome or Samsung Internet on Android, or Safari (with Add to Home Screen) on iPhone.',
@@ -238,7 +249,7 @@ $('on').onclick = async () => {
   try {
     if (!KEY) { say('warn', t('nokey')); return; }
     if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
-      say('warn', t('nosupport')); if (isIOS && !standalone) $('iosCard').style.display = 'block'; return;
+      say('warn', t('nosupport')); if (!standalone) installCard(true); return;
     }
     btn.disabled = true; say('info', t('working'));
     const reg = await navigator.serviceWorker.register('sw.js');
@@ -306,7 +317,7 @@ async function renderHome() {
 function showHome(on) {
   $('home').style.display = on ? 'block' : 'none';
   $('c1').style.display = $('c2').style.display = on ? 'none' : 'block';
-  if (on) { $('iosCard').style.display = 'none'; $('msg').className = ''; renderHome(); }
+  if (on) { installCard(false); $('msg').className = ''; renderHome(); }
 }
 $('reg').onclick = () => { showHome(false); if (!KEY) say('warn', t('nokey')); else $('msg').className = ''; };
 $('clr').onclick = async () => { await clearAlerts(); renderHome(); };
@@ -321,7 +332,7 @@ async function init() {
     } catch (_) {}
   }
   if (!KEY) say('warn', t('nokey'));
-  else if (isIOS && !standalone) { $('iosCard').style.display = 'block'; }
+  else if (!standalone) { installCard(true); }
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && $('home').style.display === 'block') renderHome(); });
 init();
