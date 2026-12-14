@@ -176,7 +176,7 @@ const T = {
     done: '알림이 켜졌습니다. 아래 QR을 PC 카메라에 보여 주세요.',
     working: '알림을 설정하는 중…', fail: '오류: ',
     localDone: '시험 알림을 보냈습니다. 알림이 안 보이면 폰 설정 → 앱 → FaceAuth(또는 Chrome) → 알림이 켜져 있는지 확인하세요.', localBody: '이 폰에서 알림이 표시됩니다.',
-    instBtn: '앱으로 설치', installed: '설치되었습니다. 홈 화면의 FaceAuth 아이콘으로 여세요.',
+    notShown: '알림이 화면에 표시되지 못했습니다(폰의 알림 설정 확인)', instBtn: '앱으로 설치', installed: '설치되었습니다. 홈 화면의 FaceAuth 아이콘으로 여세요.',
     dTitle: '진단: ', dPerm: '알림 권한 ', dMatch: '알림 키 일치', dDiff: '알림 키가 PC와 다릅니다 → 알림 켜기를 눌러 다시 등록하세요', dNoKey: 'PC 키 없음(설정 프로그램 QR로 여세요)', dUnknown: '키 확인 불가', dNoSub: '아직 알림이 켜져 있지 않습니다',
     homeTitle: '알림이 켜져 있습니다', homeSub: 'PC에서 이 폰으로 알림이 옵니다. 이 화면은 알림을 눌렀을 때 보이는 화면입니다.',
     histTitle: '최근 알림', none: '아직 받은 알림이 없습니다.', rereg: 'PC에 다시 등록하기', clear: '기록 지우기'
@@ -198,7 +198,7 @@ const T = {
     done: 'Notifications are on. Now show the QR below to your PC camera.',
     working: 'Setting up notifications...', fail: 'Error: ',
     localDone: 'Test notification sent. If you do not see it, check the phone settings under Apps > FaceAuth (or Chrome) > Notifications.', localBody: 'Notifications work on this phone.',
-    instBtn: 'Install as app', installed: 'Installed. Open the FaceAuth icon on your Home screen.',
+    notShown: 'could not be shown on screen (check the phone notification settings)', instBtn: 'Install as app', installed: 'Installed. Open the FaceAuth icon on your Home screen.',
     dTitle: 'Diagnostics: ', dPerm: 'permission ', dMatch: 'key matches', dDiff: 'key differs from the PC - tap Turn on notifications to pair again', dNoKey: 'no PC key (open from the setup program QR)', dUnknown: 'key unknown', dNoSub: 'notifications are not on yet',
     homeTitle: 'Notifications are on', homeSub: 'Alerts from your PC arrive on this phone. This is the screen you see when you tap an alert.',
     histTitle: 'Recent alerts', none: 'No alerts received yet.', rereg: 'Pair with the PC again', clear: 'Clear history'
@@ -340,7 +340,7 @@ async function renderHome() {
     const li = document.createElement('li');
     li.textContent = a.body || a.title || '';
     const sm = document.createElement('small');
-    sm.textContent = new Date(a.t).toLocaleString(lang === 'ko' ? 'ko-KR' : undefined);
+    sm.textContent = new Date(a.t).toLocaleString(lang === 'ko' ? 'ko-KR' : undefined) + (a.shown === false ? '  \u26a0 ' + t('notShown') + (a.perm ? ' (' + a.perm + ')' : '') : '');
     li.appendChild(sm); ul.appendChild(li);
   });
 }

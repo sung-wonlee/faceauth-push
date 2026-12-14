@@ -67,10 +67,14 @@ self.addEventListener('push', e => {
   let d = {};
   try { d = e.data.json(); } catch (_) { d = { title: 'FaceAuth', body: e.data ? e.data.text() : '' }; }
   const title = d.title || 'FaceAuth', body = d.body || '';
-  e.waitUntil(Promise.all([
-    saveAlert({ t: Date.now(), title: title, body: body }),
-    self.registration.showNotification(title, { body: body, icon: 'icon-192.png', requireInteraction: true })
-  ]));
+  e.waitUntil((async () => {
+    let shown = true, err = '';
+    try { await self.registration.showNotification(title, { body: body, icon: 'icon-192.png', requireInteraction: true }); }
+    catch (x) { shown = false; err = String(x && x.message || x).slice(0, 80); }
+    let perm = '';
+    try { perm = Notification.permission; } catch (_) {}
+    await saveAlert({ t: Date.now(), title: title, body: body, shown: shown, perm: perm, err: err });
+  })());
 });
 
 // Tapping an alert opens the alert list page (status.html), not the pairing page.

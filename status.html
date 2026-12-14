@@ -69,9 +69,9 @@
 // Alert list only. The service worker stores each alert on this phone (IndexedDB); nothing is sent anywhere.
 const $ = id => document.getElementById(id);
 const T = {
-  ko: { sub: '알림 기록', lang: 'English', title: '최근 알림', none: '아직 받은 알림이 없습니다.', clr: '기록 지우기',
+  ko: { sub: '알림 기록', lang: 'English', title: '최근 알림', none: '아직 받은 알림이 없습니다.', notShown: '알림이 화면에 표시되지 못했습니다(폰의 알림 설정 확인)', clr: '기록 지우기',
         foot: '알림 기록은 이 폰에만 저장되며 서버로 보내지 않습니다.' },
-  en: { sub: 'Alert history', lang: '한국어', title: 'Recent alerts', none: 'No alerts received yet.', clr: 'Clear history',
+  en: { sub: 'Alert history', lang: '한국어', title: 'Recent alerts', none: 'No alerts received yet.', notShown: 'could not be shown on screen (check the phone notification settings)', clr: 'Clear history',
         foot: 'The alert history is stored only on this phone and is never sent to a server.' }
 };
 let lang = (navigator.language || 'en').toLowerCase().startsWith('ko') ? 'ko' : 'en';
@@ -103,7 +103,7 @@ async function render() {
     const li = document.createElement('li');
     li.textContent = a.body || a.title || '';
     const sm = document.createElement('small');
-    sm.textContent = new Date(a.t).toLocaleString(lang === 'ko' ? 'ko-KR' : undefined);
+    sm.textContent = new Date(a.t).toLocaleString(lang === 'ko' ? 'ko-KR' : undefined) + (a.shown === false ? '  \u26a0 ' + t('notShown') + (a.perm ? ' (' + a.perm + ')' : '') : '');
     li.appendChild(sm); ul.appendChild(li);
   });
 }
