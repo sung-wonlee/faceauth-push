@@ -172,12 +172,12 @@ const T = {
     nokey: 'PC의 FaceAuth 설정 프로그램에 나온 QR로 이 페이지를 열어 주세요.',
     badkey: n => '알림 키가 올바르지 않습니다(길이 ' + n + '). PC 설정 프로그램에서 "QR 만들기"를 다시 누르고, 그 QR을 폰 카메라로 찍어 새로 열어 주세요. 주소를 직접 입력했거나 예전 바로가기로 연 경우에도 이렇게 됩니다.',
     nosupport: '이 브라우저는 알림을 지원하지 않습니다. 안드로이드는 Chrome이나 삼성 인터넷, 아이폰은 Safari(홈 화면 추가)를 사용하세요.',
-    denied: '알림이 차단되어 있습니다. 폰 설정에서 이 앱(또는 사이트)의 알림을 허용한 뒤 다시 눌러 주세요.',
+    denied: '알림이 차단되어 있습니다. Chrome → 설정 → 사이트 설정 → 알림에서 이 사이트를 "허용"으로 바꾸고, 폰 설정 → 앱 → FaceAuth(또는 Chrome) → 알림도 켜 주세요.',
     done: '알림이 켜졌습니다. 아래 QR을 PC 카메라에 보여 주세요.',
     working: '알림을 설정하는 중…', fail: '오류: ',
-    localDone: '이 폰에서 시험 알림을 띄웠습니다.', localBody: '이 폰에서 알림이 표시됩니다.',
+    localDone: '시험 알림을 보냈습니다. 알림이 안 보이면 폰 설정 → 앱 → FaceAuth(또는 Chrome) → 알림이 켜져 있는지 확인하세요.', localBody: '이 폰에서 알림이 표시됩니다.',
     instBtn: '앱으로 설치', installed: '설치되었습니다. 홈 화면의 FaceAuth 아이콘으로 여세요.',
-    dTitle: '진단: ', dMatch: '알림 키 일치', dDiff: '알림 키가 PC와 다릅니다 → 알림 켜기를 눌러 다시 등록하세요', dNoKey: 'PC 키 없음(설정 프로그램 QR로 여세요)', dUnknown: '키 확인 불가', dNoSub: '아직 알림이 켜져 있지 않습니다',
+    dTitle: '진단: ', dPerm: '알림 권한 ', dMatch: '알림 키 일치', dDiff: '알림 키가 PC와 다릅니다 → 알림 켜기를 눌러 다시 등록하세요', dNoKey: 'PC 키 없음(설정 프로그램 QR로 여세요)', dUnknown: '키 확인 불가', dNoSub: '아직 알림이 켜져 있지 않습니다',
     homeTitle: '알림이 켜져 있습니다', homeSub: 'PC에서 이 폰으로 알림이 옵니다. 이 화면은 알림을 눌렀을 때 보이는 화면입니다.',
     histTitle: '최근 알림', none: '아직 받은 알림이 없습니다.', rereg: 'PC에 다시 등록하기', clear: '기록 지우기'
   },
@@ -194,12 +194,12 @@ const T = {
     nokey: 'Open this page from the QR code shown in the FaceAuth setup program on your PC.',
     badkey: n => 'The notification key is not valid (length ' + n + '). In the PC setup program press "Create QR" again, then scan that QR with the phone camera. This also happens if the address was typed by hand or an old shortcut was used.',
     nosupport: 'This browser does not support notifications. Use Chrome or Samsung Internet on Android, or Safari (with Add to Home Screen) on iPhone.',
-    denied: 'Notifications are blocked. Allow them for this app (or site) in your phone settings, then try again.',
+    denied: 'Notifications are blocked. In Chrome go to Settings > Site settings > Notifications and allow this site, and also turn notifications on in the phone settings under Apps > FaceAuth (or Chrome).',
     done: 'Notifications are on. Now show the QR below to your PC camera.',
     working: 'Setting up notifications...', fail: 'Error: ',
-    localDone: 'A test notification was shown on this phone.', localBody: 'Notifications work on this phone.',
+    localDone: 'Test notification sent. If you do not see it, check the phone settings under Apps > FaceAuth (or Chrome) > Notifications.', localBody: 'Notifications work on this phone.',
     instBtn: 'Install as app', installed: 'Installed. Open the FaceAuth icon on your Home screen.',
-    dTitle: 'Diagnostics: ', dMatch: 'key matches', dDiff: 'key differs from the PC - tap Turn on notifications to pair again', dNoKey: 'no PC key (open from the setup program QR)', dUnknown: 'key unknown', dNoSub: 'notifications are not on yet',
+    dTitle: 'Diagnostics: ', dPerm: 'permission ', dMatch: 'key matches', dDiff: 'key differs from the PC - tap Turn on notifications to pair again', dNoKey: 'no PC key (open from the setup program QR)', dUnknown: 'key unknown', dNoSub: 'notifications are not on yet',
     homeTitle: 'Notifications are on', homeSub: 'Alerts from your PC arrive on this phone. This is the screen you see when you tap an alert.',
     histTitle: 'Recent alerts', none: 'No alerts received yet.', rereg: 'Pair with the PC again', clear: 'Clear history'
   }
@@ -299,6 +299,7 @@ $('on').onclick = async () => {
 
 $('local').onclick = async () => {
   try {
+    if ('Notification' in window && Notification.permission !== 'granted') { say('bad', t('denied')); return; }
     const reg = await navigator.serviceWorker.ready;
     await reg.showNotification('FaceAuth', { body: t('localBody'), icon: 'icon-192.png' });
     say('ok', t('localDone'));
@@ -346,7 +347,7 @@ async function renderHome() {
 function showHome(on) {
   $('home').style.display = on ? 'block' : 'none';
   $('c1').style.display = $('c2').style.display = on ? 'none' : 'block';
-  if (on) { installCard(false); $('msg').className = ''; renderHome(); }
+  if (on) { installCard(false); $('msg').className = ''; renderHome(); permWarn(); }
 }
 $('reg').onclick = () => { showHome(false); if (!KEY) say('warn', t('nokey')); else $('msg').className = ''; };
 $('clr').onclick = async () => { await clearAlerts(); renderHome(); };
@@ -363,6 +364,7 @@ async function init() {
   }
   if (!KEY) say('warn', t('nokey'));
   else if (!keyOk) say('bad', t('badkey')(KEY.length));
+  permWarn();
   if (KEY && !standalone) { installCard(true); }
 }
 // the key a subscription was made with, in the same URL-safe form as KEY
@@ -374,6 +376,9 @@ function subKey(sub) {
     return normKey(btoa(b));
   } catch (_) { return ''; }
 }
+
+const permState = () => ('Notification' in window ? Notification.permission : 'n/a');
+function permWarn() { if ('Notification' in window && Notification.permission === 'denied') say('bad', t('denied')); }
 
 // diagnostics: where the subscription lives and whether it was made with the PC's key
 async function diag() {
@@ -388,7 +393,7 @@ async function diag() {
       if (ab) { let b = ''; new Uint8Array(ab).forEach(x => b += String.fromCharCode(x)); key = normKey(btoa(b)); }
     } catch (_) {}
     const m = !key ? t('dUnknown') : (!KEY ? t('dNoKey') : (key === KEY ? t('dMatch') : t('dDiff')));
-    el.textContent = t('dTitle') + new URL(sub.endpoint).host + ' / ' + (standalone ? 'app' : 'browser') + ' / ' + m;
+    el.textContent = t('dTitle') + new URL(sub.endpoint).host + ' / ' + (standalone ? 'app' : 'browser') + ' / ' + m + ' / ' + t('dPerm') + permState();
   } catch (_) { el.textContent = ''; }
 }
 
