@@ -2,48 +2,166 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1430">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="FaceAuth">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="robots" content="noindex">
 <link rel="manifest" href="manifest.json">
-<link rel="apple-touch-icon" href="icon-192.png">
-<title>FaceAuth 알림 테스트</title>
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>FaceAuth</title>
 <style>
-  body{font-family:system-ui,sans-serif;margin:0;padding:20px;background:#0f1a36;color:#e8eefc;max-width:560px}
-  button{font-size:16px;padding:12px 16px;margin:6px 6px 6px 0;border:0;border-radius:8px;background:#4f8cff;color:#fff}
-  button.sub{background:#2c3e6b}
-  textarea{width:100%;height:150px;font-size:12px;background:#0a1228;color:#cfe;border:1px solid #2c3e6b;border-radius:6px;padding:8px;box-sizing:border-box}
-  #log{white-space:pre-wrap;font-size:14px;margin:12px 0;color:#aee}
-  .warn{color:#ffd37a}
+  :root{--bg1:#16264d;--bg2:#0b1430;--card:#111d3f;--line:#26396d;--txt:#eaf0ff;--mut:#9fb0d8;--acc:#5fa0ff;--ok:#5be0a0;--warn:#ffd37a;--bad:#ff8f8f}
+  *{box-sizing:border-box}
+  html,body{margin:0;min-height:100%}
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif;
+       background:linear-gradient(160deg,var(--bg1),var(--bg2)) fixed;color:var(--txt);
+       padding:max(20px,env(safe-area-inset-top)) 18px max(28px,env(safe-area-inset-bottom));-webkit-text-size-adjust:100%}
+  .wrap{max-width:460px;margin:0 auto}
+  header{display:flex;align-items:center;gap:14px;margin:6px 0 22px}
+  header img{width:56px;height:56px;border-radius:14px;box-shadow:0 4px 16px rgba(0,0,0,.35)}
+  h1{font-size:22px;margin:0;letter-spacing:.2px}
+  header p{margin:2px 0 0;color:var(--mut);font-size:14px}
+  .lang{margin-left:auto;background:none;border:1px solid var(--line);color:var(--mut);font-size:12px;padding:6px 10px;border-radius:999px;cursor:pointer}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:14px}
+  .card.off{opacity:.45;pointer-events:none}
+  .step{display:flex;gap:12px;align-items:flex-start}
+  .num{flex:none;width:28px;height:28px;border-radius:50%;background:var(--acc);color:#06122e;font-weight:700;display:flex;align-items:center;justify-content:center;font-size:15px}
+  .num.done{background:var(--ok)}
+  .step h2{font-size:17px;margin:3px 0 6px}
+  .step p{margin:0 0 12px;color:var(--mut);font-size:14px;line-height:1.5}
+  button{font:inherit;font-size:16px;font-weight:600;padding:14px 18px;border:0;border-radius:12px;background:var(--acc);color:#06122e;width:100%;cursor:pointer}
+  button:disabled{opacity:.5}
+  button.sub{background:transparent;border:1px solid var(--line);color:var(--txt);font-weight:500;font-size:14px;padding:11px 14px;margin-top:10px}
+  #msg{margin:0 0 14px;padding:12px 14px;border-radius:12px;font-size:14px;line-height:1.5;display:none}
+  #msg.info{display:block;background:#15275a;color:var(--txt)}
+  #msg.ok{display:block;background:#103a2d;color:var(--ok)}
+  #msg.warn{display:block;background:#3a3010;color:var(--warn)}
+  #msg.bad{display:block;background:#3d1a1a;color:var(--bad)}
+  ol.how{margin:0;padding-left:20px;color:var(--txt);font-size:14px;line-height:1.7}
+  .qrbox{text-align:center;display:none}
+  canvas#qr{background:#fff;border-radius:10px;max-width:100%;image-rendering:pixelated}
+  #qrinfo{color:var(--mut);font-size:13px;margin:8px 0 2px}
+  .tips{color:var(--mut);font-size:13px;line-height:1.6;text-align:left;margin:10px 0 0;padding-left:18px}
+  details{margin-top:6px;color:var(--mut);font-size:13px}
+  summary{cursor:pointer;padding:8px 0}
+  textarea{width:100%;height:110px;font-size:11px;background:#0a1228;color:#cfe;border:1px solid var(--line);border-radius:8px;padding:8px}
+  footer{color:#6f82b3;font-size:12px;line-height:1.6;text-align:center;margin-top:18px}
 </style>
 </head>
 <body>
-<h2>FaceAuth 알림 테스트</h2>
-<div id="env" class="warn"></div>
-<button id="on">1. 알림 켜기</button>
-<button id="local" class="sub">알림 표시 시험 (이 기기에서)</button>
-<div id="log"></div>
-<div id="qrbox" style="display:none">
-  <div>2. 이 QR을 PC의 FaceAuth 카메라에 비춰 주세요.<br>
-    <span class="warn">화면 밝기를 최대로 하고, QR이 카메라 화면 가운데에 크게 들어오게 비춘 채로 가만히 계세요. QR이 계속 바뀌지만 정상입니다.</span></div>
-  <canvas id="qr" style="background:#fff;margin:10px 0;image-rendering:pixelated"></canvas>
-  <div id="qrinfo" class="warn"></div>
-  <button id="mode" class="sub">한 장짜리 QR로 바꾸기</button>
+<div class="wrap">
+  <header>
+    <img src="icon-192.png" alt="">
+    <div><h1>FaceAuth</h1><p id="sub"></p></div>
+    <button class="lang" id="lang" type="button"></button>
+  </header>
+
+  <div id="msg"></div>
+
+  <div class="card" id="iosCard" style="display:none">
+    <div class="step"><div class="num">!</div><div>
+      <h2 data-i="iosTitle"></h2>
+      <ol class="how">
+        <li data-i="ios1"></li><li data-i="ios2"></li><li data-i="ios3"></li>
+      </ol>
+    </div></div>
+  </div>
+
+  <div class="card" id="c1">
+    <div class="step"><div class="num" id="n1">1</div><div style="flex:1">
+      <h2 data-i="s1t"></h2>
+      <p data-i="s1p"></p>
+      <button id="on" type="button" data-i="s1b"></button>
+    </div></div>
+  </div>
+
+  <div class="card off" id="c2">
+    <div class="step"><div class="num" id="n2">2</div><div style="flex:1;min-width:0">
+      <h2 data-i="s2t"></h2>
+      <p data-i="s2p"></p>
+      <div class="qrbox" id="qrbox">
+        <canvas id="qr"></canvas>
+        <div id="qrinfo"></div>
+        <ul class="tips">
+          <li data-i="tip1"></li><li data-i="tip2"></li><li data-i="tip3"></li>
+        </ul>
+        <button class="sub" id="mode" type="button"></button>
+      </div>
+    </div></div>
+  </div>
+
+  <details>
+    <summary data-i="adv"></summary>
+    <button class="sub" id="local" type="button" data-i="localTest"></button>
+    <p data-i="manualP" style="margin:12px 0 6px"></p>
+    <textarea id="out" readonly></textarea>
+    <button class="sub" id="copy" type="button" data-i="copy"></button>
+  </details>
+
+  <footer data-i="foot"></footer>
 </div>
-<div>또는 아래 구독 정보를 복사해서 PC 프로그램에 붙여 넣어도 됩니다.</div>
-<textarea id="out" readonly placeholder="알림 켜기를 누르면 여기에 구독 정보가 나옵니다"></textarea>
-<button id="copy" class="sub">구독 정보 복사</button>
+
 <script src="qrcode.js"></script>
 <script>
 // The PC's public key comes in the address (?k=...) from the QR code shown by the PC program. Nothing is stored or sent from this page.
-window.VAPID_KEY = new URLSearchParams(location.search).get('k') || '';
-</script>
-<script>
+const KEY = new URLSearchParams(location.search).get('k') || '';
 const $ = id => document.getElementById(id);
-const log = m => { $('log').textContent += m + '\n'; };
 const ua = navigator.userAgent;
-const isIOS = /iPhone|iPad|iPod/.test(ua);
+const isIOS = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-$('env').textContent = (isIOS ? 'iOS ' : '') + (standalone ? '홈 화면 앱으로 열림' : '브라우저 탭으로 열림') + '. ';
-if (isIOS && !standalone) $('env').textContent += '아이폰은 공유 버튼 → "홈 화면에 추가"로 설치한 뒤, 홈 화면의 아이콘으로 열어야 알림을 켤 수 있습니다.';
+
+const T = {
+  ko: {
+    sub: 'PC 알림 연결', lang: 'English',
+    s1t: '알림 켜기', s1p: '이 폰에서 FaceAuth 알림을 받도록 허용합니다. 알림은 PC에서 이 폰으로 직접 전달됩니다.', s1b: '알림 켜기',
+    s2t: 'PC 카메라에 QR 보여주기', s2p: '먼저 PC의 FaceAuth 설정 프로그램에서 "QR로 폰 등록" 버튼을 누르세요.',
+    tip1: '화면 밝기를 최대로 올리세요.', tip2: 'QR이 카메라 화면 가운데에 크게 보이도록 가만히 들고 계세요.', tip3: 'QR이 계속 바뀌는 것은 정상입니다. 몇 초 안에 등록됩니다.',
+    one: '한 장짜리 QR로 바꾸기', many: '여러 장 QR로 바꾸기 (잘 읽힘)', part: (i, n) => '조각 ' + i + ' / ' + n,
+    adv: '고급', localTest: '이 폰에서 알림 시험', manualP: 'QR이 안 읽힐 때는 아래 정보를 복사해 PC 프로그램에 붙여 넣으세요.', copy: '복사', copied: '복사했습니다.',
+    iosTitle: '아이폰은 먼저 홈 화면에 추가하세요', ios1: 'Safari 하단의 공유 버튼(□↑)을 누릅니다.', ios2: '"홈 화면에 추가"를 누릅니다.', ios3: '홈 화면에 생긴 FaceAuth 아이콘으로 다시 열어 주세요.',
+    foot: '이 페이지는 개인 정보를 저장하거나 서버로 보내지 않습니다.<br>알림 정보는 이 폰의 화면 QR을 통해서만 PC로 전달됩니다.',
+    nokey: 'PC의 FaceAuth 설정 프로그램에 나온 QR로 이 페이지를 열어 주세요.',
+    nosupport: '이 브라우저는 알림을 지원하지 않습니다. 안드로이드는 Chrome이나 삼성 인터넷, 아이폰은 Safari(홈 화면 추가)를 사용하세요.',
+    denied: '알림이 차단되어 있습니다. 폰 설정에서 이 앱(또는 사이트)의 알림을 허용한 뒤 다시 눌러 주세요.',
+    done: '알림이 켜졌습니다. 아래 QR을 PC 카메라에 보여 주세요.',
+    working: '알림을 설정하는 중…', fail: '오류: ',
+    localDone: '이 폰에서 시험 알림을 띄웠습니다.', localBody: '이 폰에서 알림이 표시됩니다.'
+  },
+  en: {
+    sub: 'PC alert pairing', lang: '한국어',
+    s1t: 'Turn on notifications', s1p: 'Allow FaceAuth alerts on this phone. Alerts go straight from your PC to this phone.', s1b: 'Turn on notifications',
+    s2t: 'Show the QR to your PC camera', s2p: 'First, press "Register phone by QR" in the FaceAuth setup program on your PC.',
+    tip1: 'Turn the screen brightness to maximum.', tip2: 'Hold the phone still so the QR fills the middle of the camera view.', tip3: 'The QR keeps changing - that is normal. It registers within a few seconds.',
+    one: 'Switch to a single QR', many: 'Switch to multi-part QR (reads better)', part: (i, n) => 'Part ' + i + ' / ' + n,
+    adv: 'Advanced', localTest: 'Test a notification on this phone', manualP: 'If the QR cannot be read, copy the text below and paste it into the PC program.', copy: 'Copy', copied: 'Copied.',
+    iosTitle: 'On iPhone, add this page to the Home Screen first', ios1: 'Tap the Share button in Safari (square with an arrow).', ios2: 'Tap "Add to Home Screen".', ios3: 'Open the FaceAuth icon on your Home Screen and continue there.',
+    foot: 'This page stores no personal data and sends nothing to any server.<br>Pairing data reaches your PC only through the QR on this phone\'s screen.',
+    nokey: 'Open this page from the QR code shown in the FaceAuth setup program on your PC.',
+    nosupport: 'This browser does not support notifications. Use Chrome or Samsung Internet on Android, or Safari (with Add to Home Screen) on iPhone.',
+    denied: 'Notifications are blocked. Allow them for this app (or site) in your phone settings, then try again.',
+    done: 'Notifications are on. Now show the QR below to your PC camera.',
+    working: 'Setting up notifications...', fail: 'Error: ',
+    localDone: 'A test notification was shown on this phone.', localBody: 'Notifications work on this phone.'
+  }
+};
+let lang = (localStorage.getItem('fa_lang') || (navigator.language || 'en')).toLowerCase().startsWith('ko') ? 'ko' : 'en';
+try { const sv = localStorage.getItem('fa_lang'); if (sv) lang = sv; } catch (_) {}
+const t = k => T[lang][k];
+
+function applyLang() {
+  document.documentElement.lang = lang;
+  document.querySelectorAll('[data-i]').forEach(el => { el.innerHTML = t(el.dataset.i); });
+  $('sub').textContent = t('sub'); $('lang').textContent = t('lang');
+  $('mode').textContent = oneQr ? t('many') : t('one');
+  if (fullText) showQr();
+}
+$('lang').onclick = () => { lang = lang === 'ko' ? 'en' : 'ko'; try { localStorage.setItem('fa_lang', lang); } catch (_) {} applyLang(); };
+
+function say(kind, text) { const m = $('msg'); m.className = kind; m.textContent = text; }
 
 function b64ToU8(s){
   const p='='.repeat((4-s.length%4)%4), b=(s+p).replace(/-/g,'+').replace(/_/g,'/');
@@ -67,7 +185,7 @@ function drawQr(text, typeNo) {
   const qr = qrcode(typeNo || 0, 'L');   // low error correction = fewest, biggest squares (a screen has no scratches)
   qr.addData(text, 'Byte'); qr.make();
   const n = qr.getModuleCount(), quiet = 4;
-  const avail = Math.min(window.innerWidth - 40, 480);
+  const avail = Math.min(window.innerWidth - 80, 400);
   const s = Math.max(3, Math.floor(avail / (n + 2 * quiet)));
   const c = $('qr'), x = c.getContext('2d');
   c.width = c.height = (n + 2 * quiet) * s;
@@ -84,56 +202,58 @@ function showQr(text) {
   if (text !== undefined) fullText = text;
   if (cycleTimer) { clearInterval(cycleTimer); cycleTimer = null; }
   $('qrbox').style.display = 'block';
-  $('mode').textContent = oneQr ? '여러 장 QR로 바꾸기 (잘 읽힘)' : '한 장짜리 QR로 바꾸기';
+  $('mode').textContent = oneQr ? t('many') : t('one');
   if (oneQr) { drawQr(fullText); $('qrinfo').textContent = ''; return; }
   const CH = 45, n = Math.ceil(fullText.length / CH), parts = [];
   for (let i = 0; i < n; i++) parts.push('FA2|' + (i + 1) + '|' + n + '|' + fullText.slice(i * CH, (i + 1) * CH));
-  const t = (drawQr(parts[0], 0) - 17) / 4;        // size of the first (longest) part, used for all
+  const ty = (drawQr(parts[0], 0) - 17) / 4;        // size of the first (longest) part, used for all
   let i = 0;
-  const tick = () => { drawQr(parts[i], t); $('qrinfo').textContent = '조각 ' + (i + 1) + ' / ' + n + ' (계속 바뀌는 게 정상입니다)'; i = (i + 1) % n; };
+  const tick = () => { drawQr(parts[i], ty); $('qrinfo').textContent = t('part')(i + 1, n); i = (i + 1) % n; };
   tick(); cycleTimer = setInterval(tick, 700);
 }
 $('mode').onclick = () => { oneQr = !oneQr; showQr(); };
 
 $('on').onclick = async () => {
+  const btn = $('on');
   try {
+    if (!KEY) { say('warn', t('nokey')); return; }
     if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
-      log('웹푸시를 쓸 수 없습니다. 진단:');
-      log(' - 서비스워커: ' + ('serviceWorker' in navigator ? '있음' : '없음'));
-      log(' - 푸시(PushManager): ' + ('PushManager' in window ? '있음' : '없음'));
-      log(' - 홈 화면 앱으로 열림: ' + (standalone ? '예' : '아니오'));
-      log(' - 주소 보안(HTTPS): ' + (window.isSecureContext ? '예' : '아니오'));
-      log(' - 기기: ' + ua);
-      if (isIOS && !standalone) log('→ 사파리로 열어 공유 버튼 → "홈 화면에 추가" 후, 홈 화면의 아이콘으로 다시 여세요.');
-      return;
+      say('warn', t('nosupport')); if (isIOS && !standalone) $('iosCard').style.display = 'block'; return;
     }
-    if (!window.VAPID_KEY) { log('알림 키가 없습니다. FaceAuth 설정 프로그램에 나온 QR로 이 페이지를 여세요.'); return; }
+    btn.disabled = true; say('info', t('working'));
     const reg = await navigator.serviceWorker.register('sw.js');
     await navigator.serviceWorker.ready;
     const perm = await Notification.requestPermission();
-    log('알림 권한: ' + perm);
-    if (perm !== 'granted') return;
+    if (perm !== 'granted') { say('bad', t('denied')); btn.disabled = false; return; }
     let sub = await reg.pushManager.getSubscription();
-    if (sub) { await sub.unsubscribe(); }   // always make a fresh one for the test
-    sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToU8(window.VAPID_KEY) });
-    const txt = JSON.stringify(sub.toJSON());
-    $('out').value = txt;
-    try { showQr(compact(sub)); } catch (e) { log('QR 표시 오류: ' + e); }
-    log('구독 완료 (' + txt.length + '자). 아래 정보를 PC로 옮기세요.');
-  } catch (e) { log('오류: ' + e); }
+    if (sub) { await sub.unsubscribe(); }   // always start from a fresh subscription
+    sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToU8(KEY) });
+    $('out').value = JSON.stringify(sub.toJSON());
+    $('n1').classList.add('done'); $('n1').textContent = '✓';
+    $('c2').classList.remove('off');
+    showQr(compact(sub));
+    say('ok', t('done'));
+    btn.disabled = false;
+  } catch (e) { say('bad', t('fail') + e); btn.disabled = false; }
 };
 
 $('local').onclick = async () => {
   try {
     const reg = await navigator.serviceWorker.ready;
-    await reg.showNotification('FaceAuth', { body: '이 기기에서 알림 표시 시험', icon: 'icon-192.png' });
-  } catch (e) { log('오류: ' + e); }
+    await reg.showNotification('FaceAuth', { body: t('localBody'), icon: 'icon-192.png' });
+    say('ok', t('localDone'));
+  } catch (e) { say('bad', t('fail') + e); }
 };
 
 $('copy').onclick = async () => {
-  try { await navigator.clipboard.writeText($('out').value); log('복사했습니다.'); }
-  catch (_) { $('out').select(); document.execCommand('copy'); log('복사했습니다.'); }
+  try { await navigator.clipboard.writeText($('out').value); }
+  catch (_) { $('out').select(); document.execCommand('copy'); }
+  say('ok', t('copied'));
 };
+
+applyLang();
+if (!KEY) say('warn', t('nokey'));
+else if (isIOS && !standalone) { $('iosCard').style.display = 'block'; }
 </script>
 </body>
 </html>
