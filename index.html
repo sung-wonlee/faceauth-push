@@ -282,9 +282,11 @@ $('on').onclick = async () => {
     await navigator.serviceWorker.ready;
     const perm = await Notification.requestPermission();
     if (perm !== 'granted') { say('bad', t('denied')); btn.disabled = false; return; }
+    // Keep the existing subscription when it was made with this PC's key: pressing the button again (or opening the
+    // installed app) must not change the phone's address, otherwise the PC's saved registration stops working.
     let sub = await reg.pushManager.getSubscription();
-    if (sub) { await sub.unsubscribe(); }   // always start from a fresh subscription
-    sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToU8(KEY) });
+    if (sub && subKey(sub) !== KEY) { await sub.unsubscribe(); sub = null; }
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToU8(KEY) });
     $('out').value = JSON.stringify(sub.toJSON());
     $('n1').classList.add('done'); $('n1').textContent = '✓';
     $('c2').classList.remove('off');
@@ -363,6 +365,16 @@ async function init() {
   else if (!keyOk) say('bad', t('badkey')(KEY.length));
   if (KEY && !standalone) { installCard(true); }
 }
+// the key a subscription was made with, in the same URL-safe form as KEY
+function subKey(sub) {
+  try {
+    const ab = sub.options && sub.options.applicationServerKey;
+    if (!ab) return '';
+    let b = ''; new Uint8Array(ab).forEach(x => b += String.fromCharCode(x));
+    return normKey(btoa(b));
+  } catch (_) { return ''; }
+}
+
 // diagnostics: where the subscription lives and whether it was made with the PC's key
 async function diag() {
   const el = $('diag');
