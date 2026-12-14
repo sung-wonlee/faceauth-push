@@ -1,7 +1,7 @@
 // Service worker: shows the push notification, keeps a short alert history on this phone only,
 // and keeps the page files on the phone so the app opens like a normal app. Nothing is sent anywhere from here.
-const CACHE = 'fa-v2';
-const ASSETS = ['./', 'index.html', 'status.html', 'manifest.json', 'icon-192.png', 'icon-512.png', 'icon-180.png', 'favicon-32.png', 'qrcode.js'];
+const CACHE = 'fa-v3';
+const ASSETS = ['./', 'index.html', 'status.html', 'manifest.json', 'manifest-android.json', 'icon-192.png', 'icon-512.png', 'icon-180.png', 'favicon-32.png', 'qrcode.js'];
 
 self.addEventListener('install', e => {
   self.skipWaiting();

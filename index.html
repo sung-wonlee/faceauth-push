@@ -11,16 +11,13 @@
 <meta name="robots" content="noindex">
 <link rel="manifest" href="manifest.json">
 <script>
-// Android: make the installed icon open this page as an app window without an address bar (start_url carries the ?k key).
-// iPhone keeps the plain manifest (it opens the page it was added from).
+// Android: use a manifest that makes the installed icon open this page as an app window (no address bar).
+// iPhone keeps manifest.json (it opens the page it was added from).
 (function () {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});   // also needed for "install app" on Android
   if (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) return;
-  fetch('manifest.json').then(r => r.json()).then(m => {
-    m.scope = new URL('./', location.href).href; m.start_url = location.href; m.id = m.scope;
-    (m.icons || []).forEach(i => { i.src = new URL(i.src, location.href).href; });
-    document.querySelector('link[rel=manifest]').href = URL.createObjectURL(new Blob([JSON.stringify(m)], { type: 'application/manifest+json' }));
-  }).catch(() => {});
+  const l = document.querySelector('link[rel=manifest]');
+  if (l) l.href = 'manifest-android.json';
 })();
 </script>
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
@@ -97,6 +94,7 @@
       <ol class="how">
         <li data-i="ios1"></li><li data-i="ios2"></li><li data-i="ios3"></li>
       </ol>
+      <button id="inst" type="button" style="display:none;margin-top:12px" data-i="instBtn"></button>
     </div></div>
   </div>
 
@@ -126,6 +124,7 @@
   <details>
     <summary data-i="adv"></summary>
     <button class="sub" id="local" type="button" data-i="localTest"></button>
+    <p id="diag" style="word-break:break-all;margin:12px 0 0"></p>
     <p data-i="manualP" style="margin:12px 0 6px"></p>
     <textarea id="out" readonly></textarea>
     <button class="sub" id="copy" type="button" data-i="copy"></button>
@@ -137,9 +136,14 @@
 <script src="qrcode.js"></script>
 <script>
 // The PC's public key comes in the address (?k=...) from the QR code shown by the PC program. Nothing is stored or sent from this page.
-// normalise: a '+' in the address may arrive as a space, and standard base64 letters are turned into the URL-safe form
-const KEY = (new URLSearchParams(location.search).get('k') || '').trim().replace(/ /g, '+').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-const keyOk = /^[A-Za-z0-9_-]{80,90}$/.test(KEY);
+// The PC's key comes in the address (?k=...). It is remembered on this phone, so the installed app works without it.
+// A '+' in the address may arrive as a space, and standard base64 letters are turned into the URL-safe form.
+const normKey = k => (k || '').trim().replace(/ /g, '+').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const KEY_RE = /^[A-Za-z0-9_-]{80,90}$/;
+let KEY = normKey(new URLSearchParams(location.search).get('k'));
+if (KEY_RE.test(KEY)) { try { localStorage.setItem('fa_key', KEY); } catch (_) {} }
+else if (!KEY) { try { KEY = normKey(localStorage.getItem('fa_key')); } catch (_) {} }
+const keyOk = KEY_RE.test(KEY);
 const $ = id => document.getElementById(id);
 const ua = navigator.userAgent;
 const isIOS = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -163,7 +167,7 @@ const T = {
     one: '한 장짜리 QR로 바꾸기', many: '여러 장 QR로 바꾸기 (잘 읽힘)', part: (i, n) => '조각 ' + i + ' / ' + n,
     adv: '고급', localTest: '이 폰에서 알림 시험', manualP: 'QR이 안 읽힐 때는 아래 정보를 복사해 PC 프로그램에 붙여 넣으세요.', copy: '복사', copied: '복사했습니다.',
     iosTitle: '먼저 홈 화면에 추가하세요', ios1: 'Safari 하단의 공유 버튼(□↑)을 누릅니다.', ios2: '"홈 화면에 추가"를 누릅니다.', ios3: '홈 화면에 생긴 FaceAuth 아이콘으로 다시 열어 주세요.',
-    andr1: '브라우저 메뉴(⋮ 또는 ≡)를 엽니다.', andr2: '"홈 화면에 추가"(또는 "앱 설치")를 누릅니다.', andr3: '홈 화면에 생긴 FaceAuth 아이콘으로 다시 열어 주세요.',
+    andr1: 'Chrome 메뉴(⋮)를 엽니다.', andr2: '"앱 설치"(또는 "홈 화면에 추가" 후 "설치")를 누릅니다. 바로가기만 만들면 주소창이 보입니다.', andr3: '홈 화면에 생긴 FaceAuth 아이콘으로 다시 열어 주세요.',
     foot: '이 페이지는 개인 정보를 저장하거나 서버로 보내지 않습니다.<br>알림 정보는 이 폰의 화면 QR을 통해서만 PC로 전달됩니다.',
     nokey: 'PC의 FaceAuth 설정 프로그램에 나온 QR로 이 페이지를 열어 주세요.',
     badkey: n => '알림 키가 올바르지 않습니다(길이 ' + n + '). PC 설정 프로그램에서 "QR 만들기"를 다시 누르고, 그 QR을 폰 카메라로 찍어 새로 열어 주세요. 주소를 직접 입력했거나 예전 바로가기로 연 경우에도 이렇게 됩니다.',
@@ -172,6 +176,8 @@ const T = {
     done: '알림이 켜졌습니다. 아래 QR을 PC 카메라에 보여 주세요.',
     working: '알림을 설정하는 중…', fail: '오류: ',
     localDone: '이 폰에서 시험 알림을 띄웠습니다.', localBody: '이 폰에서 알림이 표시됩니다.',
+    instBtn: '앱으로 설치', installed: '설치되었습니다. 홈 화면의 FaceAuth 아이콘으로 여세요.',
+    dTitle: '진단: ', dMatch: '알림 키 일치', dDiff: '알림 키가 PC와 다릅니다 → 알림 켜기를 눌러 다시 등록하세요', dNoKey: 'PC 키 없음(설정 프로그램 QR로 여세요)', dUnknown: '키 확인 불가', dNoSub: '아직 알림이 켜져 있지 않습니다',
     homeTitle: '알림이 켜져 있습니다', homeSub: 'PC에서 이 폰으로 알림이 옵니다. 이 화면은 알림을 눌렀을 때 보이는 화면입니다.',
     histTitle: '최근 알림', none: '아직 받은 알림이 없습니다.', rereg: 'PC에 다시 등록하기', clear: '기록 지우기'
   },
@@ -183,7 +189,7 @@ const T = {
     one: 'Switch to a single QR', many: 'Switch to multi-part QR (reads better)', part: (i, n) => 'Part ' + i + ' / ' + n,
     adv: 'Advanced', localTest: 'Test a notification on this phone', manualP: 'If the QR cannot be read, copy the text below and paste it into the PC program.', copy: 'Copy', copied: 'Copied.',
     iosTitle: 'First, add this page to your Home Screen', ios1: 'Tap the Share button in Safari (square with an arrow).', ios2: 'Tap "Add to Home Screen".', ios3: 'Open the FaceAuth icon on your Home Screen and continue there.',
-    andr1: 'Open the browser menu (⋮ or ≡).', andr2: 'Tap "Add to Home screen" (or "Install app").', andr3: 'Open the FaceAuth icon on your Home screen and continue there.',
+    andr1: 'Open the Chrome menu (⋮).', andr2: 'Tap "Install app" (or "Add to Home screen", then "Install"). A plain shortcut still shows the address bar.', andr3: 'Open the FaceAuth icon on your Home screen and continue there.',
     foot: 'This page stores no personal data and sends nothing to any server.<br>Pairing data reaches your PC only through the QR on this phone\'s screen.',
     nokey: 'Open this page from the QR code shown in the FaceAuth setup program on your PC.',
     badkey: n => 'The notification key is not valid (length ' + n + '). In the PC setup program press "Create QR" again, then scan that QR with the phone camera. This also happens if the address was typed by hand or an old shortcut was used.',
@@ -192,6 +198,8 @@ const T = {
     done: 'Notifications are on. Now show the QR below to your PC camera.',
     working: 'Setting up notifications...', fail: 'Error: ',
     localDone: 'A test notification was shown on this phone.', localBody: 'Notifications work on this phone.',
+    instBtn: 'Install as app', installed: 'Installed. Open the FaceAuth icon on your Home screen.',
+    dTitle: 'Diagnostics: ', dMatch: 'key matches', dDiff: 'key differs from the PC - tap Turn on notifications to pair again', dNoKey: 'no PC key (open from the setup program QR)', dUnknown: 'key unknown', dNoSub: 'notifications are not on yet',
     homeTitle: 'Notifications are on', homeSub: 'Alerts from your PC arrive on this phone. This is the screen you see when you tap an alert.',
     histTitle: 'Recent alerts', none: 'No alerts received yet.', rereg: 'Pair with the PC again', clear: 'Clear history'
   }
@@ -282,6 +290,7 @@ $('on').onclick = async () => {
     $('c2').classList.remove('off');
     showQr(compact(sub));
     say('ok', t('done'));
+    diag();
     btn.disabled = false;
   } catch (e) { say('bad', t('fail') + e); btn.disabled = false; }
 };
@@ -346,13 +355,42 @@ async function init() {
     try {
       const reg = await navigator.serviceWorker.getRegistration();
       const sub = reg && await reg.pushManager.getSubscription();
-      if (sub) { showHome(true); return; }     // already set up: show the status screen, not the pairing steps
+      diag();
+      if (sub && standalone) { showHome(true); return; }   // installed app and already set up: status screen; a browser tab (PC QR) always shows the pairing steps
     } catch (_) {}
   }
   if (!KEY) say('warn', t('nokey'));
   else if (!keyOk) say('bad', t('badkey')(KEY.length));
   if (KEY && !standalone) { installCard(true); }
 }
+// diagnostics: where the subscription lives and whether it was made with the PC's key
+async function diag() {
+  const el = $('diag');
+  try {
+    const reg = await navigator.serviceWorker.getRegistration();
+    const sub = reg && await reg.pushManager.getSubscription();
+    if (!sub) { el.textContent = t('dTitle') + t('dNoSub'); return; }
+    let key = '';
+    try {
+      const ab = sub.options && sub.options.applicationServerKey;
+      if (ab) { let b = ''; new Uint8Array(ab).forEach(x => b += String.fromCharCode(x)); key = normKey(btoa(b)); }
+    } catch (_) {}
+    const m = !key ? t('dUnknown') : (!KEY ? t('dNoKey') : (key === KEY ? t('dMatch') : t('dDiff')));
+    el.textContent = t('dTitle') + new URL(sub.endpoint).host + ' / ' + (standalone ? 'app' : 'browser') + ' / ' + m;
+  } catch (_) { el.textContent = ''; }
+}
+
+// Chrome on Android: a real "install as app" button
+let deferredInstall = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredInstall = e; $('inst').style.display = 'block'; });
+window.addEventListener('appinstalled', () => { $('inst').style.display = 'none'; say('ok', t('installed')); });
+$('inst').onclick = async () => {
+  if (!deferredInstall) return;
+  deferredInstall.prompt();
+  try { await deferredInstall.userChoice; } catch (_) {}
+  deferredInstall = null; $('inst').style.display = 'none';
+};
+
 document.addEventListener('visibilitychange', () => { if (!document.hidden && $('home').style.display === 'block') renderHome(); });
 init();
 </script>
