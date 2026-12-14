@@ -1,7 +1,39 @@
-// Service worker: shows the push notification and keeps a short alert history on this phone only.
-// Nothing is sent anywhere from here.
-self.addEventListener('install', () => self.skipWaiting());
-self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
+// Service worker: shows the push notification, keeps a short alert history on this phone only,
+// and keeps the page files on the phone so the app opens like a normal app. Nothing is sent anywhere from here.
+const CACHE = 'fa-v2';
+const ASSETS = ['./', 'index.html', 'status.html', 'manifest.json', 'icon-192.png', 'icon-512.png', 'icon-180.png', 'favicon-32.png', 'qrcode.js'];
+
+self.addEventListener('install', e => {
+  self.skipWaiting();
+  e.waitUntil(caches.open(CACHE).then(c => Promise.all(ASSETS.map(a => c.add(a).catch(() => {})))));
+});
+self.addEventListener('activate', e => e.waitUntil((async () => {
+  for (const k of await caches.keys()) { if (k !== CACHE) await caches.delete(k); }
+  await self.clients.claim();
+})()));
+
+// pages: network first (always the newest), the stored copy when offline; images/scripts: stored copy first
+self.addEventListener('fetch', e => {
+  const req = e.request, url = new URL(req.url);
+  if (req.method !== 'GET' || url.origin !== self.location.origin) return;
+  const key = new Request(url.origin + url.pathname);
+  e.respondWith((async () => {
+    const cache = await caches.open(CACHE);
+    const isPage = req.mode === 'navigate' || /\.(html|json)$/.test(url.pathname) || url.pathname.endsWith('/');
+    if (!isPage) {
+      const hit = await cache.match(key);
+      if (hit) return hit;
+    }
+    try {
+      const r = await fetch(req);
+      if (r && r.ok) cache.put(key, r.clone());
+      return r;
+    } catch (_) {
+      const hit = await cache.match(key);
+      return hit || Response.error();
+    }
+  })());
+});
 
 function openDb() {
   return new Promise((res, rej) => {

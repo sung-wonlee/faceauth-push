@@ -10,6 +10,19 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="robots" content="noindex">
 <link rel="manifest" href="manifest.json">
+<script>
+// Android: make the installed icon open this page as an app window without an address bar (start_url carries the ?k key).
+// iPhone keeps the plain manifest (it opens the page it was added from).
+(function () {
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});   // also needed for "install app" on Android
+  if (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) return;
+  fetch('manifest.json').then(r => r.json()).then(m => {
+    m.scope = new URL('./', location.href).href; m.start_url = location.href; m.id = m.scope;
+    (m.icons || []).forEach(i => { i.src = new URL(i.src, location.href).href; });
+    document.querySelector('link[rel=manifest]').href = URL.createObjectURL(new Blob([JSON.stringify(m)], { type: 'application/manifest+json' }));
+  }).catch(() => {});
+})();
+</script>
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
 <link rel="apple-touch-icon" href="icon-180.png">
 <title>FaceAuth</title>
