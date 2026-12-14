@@ -137,7 +137,9 @@
 <script src="qrcode.js"></script>
 <script>
 // The PC's public key comes in the address (?k=...) from the QR code shown by the PC program. Nothing is stored or sent from this page.
-const KEY = new URLSearchParams(location.search).get('k') || '';
+// normalise: a '+' in the address may arrive as a space, and standard base64 letters are turned into the URL-safe form
+const KEY = (new URLSearchParams(location.search).get('k') || '').trim().replace(/ /g, '+').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const keyOk = /^[A-Za-z0-9_-]{80,90}$/.test(KEY);
 const $ = id => document.getElementById(id);
 const ua = navigator.userAgent;
 const isIOS = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -164,6 +166,7 @@ const T = {
     andr1: '브라우저 메뉴(⋮ 또는 ≡)를 엽니다.', andr2: '"홈 화면에 추가"(또는 "앱 설치")를 누릅니다.', andr3: '홈 화면에 생긴 FaceAuth 아이콘으로 다시 열어 주세요.',
     foot: '이 페이지는 개인 정보를 저장하거나 서버로 보내지 않습니다.<br>알림 정보는 이 폰의 화면 QR을 통해서만 PC로 전달됩니다.',
     nokey: 'PC의 FaceAuth 설정 프로그램에 나온 QR로 이 페이지를 열어 주세요.',
+    badkey: n => '알림 키가 올바르지 않습니다(길이 ' + n + '). PC 설정 프로그램에서 "QR 만들기"를 다시 누르고, 그 QR을 폰 카메라로 찍어 새로 열어 주세요. 주소를 직접 입력했거나 예전 바로가기로 연 경우에도 이렇게 됩니다.',
     nosupport: '이 브라우저는 알림을 지원하지 않습니다. 안드로이드는 Chrome이나 삼성 인터넷, 아이폰은 Safari(홈 화면 추가)를 사용하세요.',
     denied: '알림이 차단되어 있습니다. 폰 설정에서 이 앱(또는 사이트)의 알림을 허용한 뒤 다시 눌러 주세요.',
     done: '알림이 켜졌습니다. 아래 QR을 PC 카메라에 보여 주세요.',
@@ -183,6 +186,7 @@ const T = {
     andr1: 'Open the browser menu (⋮ or ≡).', andr2: 'Tap "Add to Home screen" (or "Install app").', andr3: 'Open the FaceAuth icon on your Home screen and continue there.',
     foot: 'This page stores no personal data and sends nothing to any server.<br>Pairing data reaches your PC only through the QR on this phone\'s screen.',
     nokey: 'Open this page from the QR code shown in the FaceAuth setup program on your PC.',
+    badkey: n => 'The notification key is not valid (length ' + n + '). In the PC setup program press "Create QR" again, then scan that QR with the phone camera. This also happens if the address was typed by hand or an old shortcut was used.',
     nosupport: 'This browser does not support notifications. Use Chrome or Samsung Internet on Android, or Safari (with Add to Home Screen) on iPhone.',
     denied: 'Notifications are blocked. Allow them for this app (or site) in your phone settings, then try again.',
     done: 'Notifications are on. Now show the QR below to your PC camera.',
@@ -261,6 +265,7 @@ $('on').onclick = async () => {
   const btn = $('on');
   try {
     if (!KEY) { say('warn', t('nokey')); return; }
+    if (!keyOk) { say('bad', t('badkey')(KEY.length)); return; }
     if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
       say('warn', t('nosupport')); if (!standalone) installCard(true); return;
     }
@@ -345,7 +350,8 @@ async function init() {
     } catch (_) {}
   }
   if (!KEY) say('warn', t('nokey'));
-  else if (!standalone) { installCard(true); }
+  else if (!keyOk) say('bad', t('badkey')(KEY.length));
+  if (KEY && !standalone) { installCard(true); }
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && $('home').style.display === 'block') renderHome(); });
 init();
