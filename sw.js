@@ -41,12 +41,19 @@ self.addEventListener('push', e => {
   ]));
 });
 
-// Tapping an alert shows the status screen (alert list), or just brings the open app to the front.
+// Tapping an alert opens the alert list page (status.html), not the pairing page.
 self.addEventListener('notificationclick', e => {
   e.notification.close();
+  const url = new URL('status.html', self.registration.scope).href;
   e.waitUntil((async () => {
     const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    for (const c of all) { if ('focus' in c) { try { await c.focus(); return; } catch (_) {} } }
-    await self.clients.openWindow('./');
+    for (const c of all) {
+      try {
+        await c.focus();
+        if (c.url !== url && 'navigate' in c) await c.navigate(url);
+        return;
+      } catch (_) { /* try the next window, then open a new one */ }
+    }
+    await self.clients.openWindow(url);
   })());
 });

@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1430">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="FaceAuth">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>FaceAuth</title>
+<style>
+  :root{--bg1:#16264d;--bg2:#0b1430;--card:#111d3f;--line:#26396d;--txt:#eaf0ff;--mut:#9fb0d8;--acc:#5fa0ff;--ok:#5be0a0}
+  *{box-sizing:border-box}
+  html,body{margin:0;min-height:100%}
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif;
+       background:linear-gradient(160deg,var(--bg1),var(--bg2)) fixed;color:var(--txt);
+       padding:max(20px,env(safe-area-inset-top)) 18px max(28px,env(safe-area-inset-bottom));-webkit-text-size-adjust:100%}
+  .wrap{max-width:460px;margin:0 auto}
+  header{display:flex;align-items:center;gap:14px;margin:6px 0 22px}
+  header img{width:56px;height:56px;border-radius:14px;box-shadow:0 4px 16px rgba(0,0,0,.35)}
+  h1{font-size:22px;margin:0}
+  header p{margin:2px 0 0;color:var(--mut);font-size:14px}
+  .lang{margin-left:auto;background:none;border:1px solid var(--line);color:var(--mut);font-size:12px;padding:6px 10px;border-radius:999px;cursor:pointer}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:14px}
+  .head{display:flex;gap:12px;align-items:center;margin-bottom:6px}
+  .dot{width:28px;height:28px;border-radius:50%;background:var(--ok);color:#06122e;font-weight:700;display:flex;align-items:center;justify-content:center}
+  h2{font-size:17px;margin:0}
+  ul{list-style:none;margin:8px 0 0;padding:0}
+  li{padding:12px 0;border-top:1px solid var(--line);font-size:15px;line-height:1.45}
+  li small{display:block;color:var(--mut);font-size:12px;margin-top:3px}
+  li.none{border-top:0;color:var(--mut);font-size:14px}
+  button{font:inherit;font-size:14px;padding:11px 14px;border:1px solid var(--line);border-radius:12px;background:transparent;color:var(--txt);width:100%;margin-top:12px;cursor:pointer}
+  footer{color:#6f82b3;font-size:12px;line-height:1.6;text-align:center;margin-top:18px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <img src="icon-192.png" alt="">
+    <div><h1>FaceAuth</h1><p id="sub"></p></div>
+    <button class="lang" id="lang" type="button" style="width:auto;margin-top:0"></button>
+  </header>
+
+  <div class="card">
+    <div class="head"><div class="dot">✓</div><h2 id="title"></h2></div>
+    <ul id="hist"></ul>
+    <button id="clr" type="button"></button>
+  </div>
+
+  <footer id="foot"></footer>
+</div>
+
+<script>
+// Alert list only. The service worker stores each alert on this phone (IndexedDB); nothing is sent anywhere.
+const $ = id => document.getElementById(id);
+const T = {
+  ko: { sub: '알림 기록', lang: 'English', title: '최근 알림', none: '아직 받은 알림이 없습니다.', clr: '기록 지우기',
+        foot: '알림 기록은 이 폰에만 저장되며 서버로 보내지 않습니다.' },
+  en: { sub: 'Alert history', lang: '한국어', title: 'Recent alerts', none: 'No alerts received yet.', clr: 'Clear history',
+        foot: 'The alert history is stored only on this phone and is never sent to a server.' }
+};
+let lang = (navigator.language || 'en').toLowerCase().startsWith('ko') ? 'ko' : 'en';
+try { const sv = localStorage.getItem('fa_lang'); if (sv) lang = sv; } catch (_) {}
+const t = k => T[lang][k];
+
+function idb() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open('fa', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('alerts', { keyPath: 'id', autoIncrement: true });
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+}
+async function readAlerts() {
+  const db = await idb();
+  return new Promise((res, rej) => {
+    const q = db.transaction('alerts').objectStore('alerts').getAll();
+    q.onsuccess = () => res(q.result.reverse()); q.onerror = () => rej(q.error);
+  });
+}
+async function render() {
+  $('sub').textContent = t('sub'); $('lang').textContent = t('lang'); $('title').textContent = t('title');
+  $('clr').textContent = t('clr'); $('foot').textContent = t('foot'); document.documentElement.lang = lang;
+  const ul = $('hist'); ul.innerHTML = '';
+  let list = [];
+  try { list = await readAlerts(); } catch (_) {}
+  if (!list.length) { const li = document.createElement('li'); li.className = 'none'; li.textContent = t('none'); ul.appendChild(li); }
+  list.slice(0, 30).forEach(a => {
+    const li = document.createElement('li');
+    li.textContent = a.body || a.title || '';
+    const sm = document.createElement('small');
+    sm.textContent = new Date(a.t).toLocaleString(lang === 'ko' ? 'ko-KR' : undefined);
+    li.appendChild(sm); ul.appendChild(li);
+  });
+}
+$('lang').onclick = () => { lang = lang === 'ko' ? 'en' : 'ko'; try { localStorage.setItem('fa_lang', lang); } catch (_) {} render(); };
+$('clr').onclick = async () => {
+  const db = await idb();
+  await new Promise(res => { const tx = db.transaction('alerts', 'readwrite'); tx.objectStore('alerts').clear(); tx.oncomplete = () => res(); });
+  render();
+};
+document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
+render();
+</script>
+</body>
+</html>
