@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>FaceAuth 알림 테스트</title>
+<style>
+  body{font-family:system-ui,sans-serif;margin:0;padding:20px;background:#0f1a36;color:#e8eefc;max-width:560px}
+  button{font-size:16px;padding:12px 16px;margin:6px 6px 6px 0;border:0;border-radius:8px;background:#4f8cff;color:#fff}
+  button.sub{background:#2c3e6b}
+  textarea{width:100%;height:150px;font-size:12px;background:#0a1228;color:#cfe;border:1px solid #2c3e6b;border-radius:6px;padding:8px;box-sizing:border-box}
+  #log{white-space:pre-wrap;font-size:14px;margin:12px 0;color:#aee}
+  .warn{color:#ffd37a}
+</style>
+</head>
+<body>
+<h2>FaceAuth 알림 테스트</h2>
+<div id="env" class="warn"></div>
+<button id="on">1. 알림 켜기</button>
+<button id="local" class="sub">알림 표시 시험 (이 기기에서)</button>
+<div id="log"></div>
+<div id="qrbox" style="display:none">
+  <div>2. 이 QR을 PC의 FaceAuth 카메라에 비춰 주세요.<br>
+    <span class="warn">화면 밝기를 최대로 하고, QR이 카메라 화면 가운데에 크게 들어오게 비춘 채로 가만히 계세요. QR이 계속 바뀌지만 정상입니다.</span></div>
+  <canvas id="qr" style="background:#fff;margin:10px 0;image-rendering:pixelated"></canvas>
+  <div id="qrinfo" class="warn"></div>
+  <button id="mode" class="sub">한 장짜리 QR로 바꾸기</button>
+</div>
+<div>또는 아래 구독 정보를 복사해서 PC 프로그램에 붙여 넣어도 됩니다.</div>
+<textarea id="out" readonly placeholder="알림 켜기를 누르면 여기에 구독 정보가 나옵니다"></textarea>
+<button id="copy" class="sub">구독 정보 복사</button>
+<script src="qrcode.js"></script>
+<script>
+// The PC's public key comes in the address (?k=...) from the QR code shown by the PC program. Nothing is stored or sent from this page.
+window.VAPID_KEY = new URLSearchParams(location.search).get('k') || '';
+</script>
+<script>
+const $ = id => document.getElementById(id);
+const log = m => { $('log').textContent += m + '\n'; };
+const ua = navigator.userAgent;
+const isIOS = /iPhone|iPad|iPod/.test(ua);
+const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+$('env').textContent = (isIOS ? 'iOS ' : '') + (standalone ? '홈 화면 앱으로 열림' : '브라우저 탭으로 열림') + '. ';
+if (isIOS && !standalone) $('env').textContent += '아이폰은 공유 버튼 → "홈 화면에 추가"로 설치한 뒤, 홈 화면의 아이콘으로 열어야 알림을 켤 수 있습니다.';
+
+function b64ToU8(s){
+  const p='='.repeat((4-s.length%4)%4), b=(s+p).replace(/-/g,'+').replace(/_/g,'/');
+  const raw=atob(b), a=new Uint8Array(raw.length);
+  for(let i=0;i<raw.length;i++) a[i]=raw.charCodeAt(i);
+  return a;
+}
+
+// Short form of the subscription for the QR code: FA1|kind|rest of the address|p256dh|auth (the PC expands it again)
+function compact(sub) {
+  const j = sub.toJSON(), ep = j.endpoint;
+  const kinds = [['F', 'https://fcm.googleapis.com/fcm/send/'], ['G', 'https://fcm.googleapis.com/wp/'],
+                 ['A', 'https://web.push.apple.com/'], ['M', 'https://updates.push.services.mozilla.com/wpush/v2/']];
+  let k = 'X', rest = ep;
+  for (const [c, pre] of kinds) { if (ep.startsWith(pre)) { k = c; rest = ep.slice(pre.length); break; } }
+  return 'FA1|' + k + '|' + rest + '|' + j.keys.p256dh + '|' + j.keys.auth;
+}
+
+// draw one QR code; typeNo fixes the size so the picture does not jump between the parts
+function drawQr(text, typeNo) {
+  const qr = qrcode(typeNo || 0, 'L');   // low error correction = fewest, biggest squares (a screen has no scratches)
+  qr.addData(text, 'Byte'); qr.make();
+  const n = qr.getModuleCount(), quiet = 4;
+  const avail = Math.min(window.innerWidth - 40, 480);
+  const s = Math.max(3, Math.floor(avail / (n + 2 * quiet)));
+  const c = $('qr'), x = c.getContext('2d');
+  c.width = c.height = (n + 2 * quiet) * s;
+  c.style.width = c.width + 'px'; c.style.height = c.height + 'px';
+  x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+  x.fillStyle = '#000';
+  for (let r = 0; r < n; r++) for (let q = 0; q < n; q++) if (qr.isDark(r, q)) x.fillRect((q + quiet) * s, (r + quiet) * s, s, s);
+  return n;
+}
+
+// Default: the subscription is split into small QR codes shown one after another (big squares = easy for the camera).
+let fullText = '', cycleTimer = null, oneQr = false;
+function showQr(text) {
+  if (text !== undefined) fullText = text;
+  if (cycleTimer) { clearInterval(cycleTimer); cycleTimer = null; }
+  $('qrbox').style.display = 'block';
+  $('mode').textContent = oneQr ? '여러 장 QR로 바꾸기 (잘 읽힘)' : '한 장짜리 QR로 바꾸기';
+  if (oneQr) { drawQr(fullText); $('qrinfo').textContent = ''; return; }
+  const CH = 45, n = Math.ceil(fullText.length / CH), parts = [];
+  for (let i = 0; i < n; i++) parts.push('FA2|' + (i + 1) + '|' + n + '|' + fullText.slice(i * CH, (i + 1) * CH));
+  const t = (drawQr(parts[0], 0) - 17) / 4;        // size of the first (longest) part, used for all
+  let i = 0;
+  const tick = () => { drawQr(parts[i], t); $('qrinfo').textContent = '조각 ' + (i + 1) + ' / ' + n + ' (계속 바뀌는 게 정상입니다)'; i = (i + 1) % n; };
+  tick(); cycleTimer = setInterval(tick, 700);
+}
+$('mode').onclick = () => { oneQr = !oneQr; showQr(); };
+
+$('on').onclick = async () => {
+  try {
+    if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+      log('웹푸시를 쓸 수 없습니다. 진단:');
+      log(' - 서비스워커: ' + ('serviceWorker' in navigator ? '있음' : '없음'));
+      log(' - 푸시(PushManager): ' + ('PushManager' in window ? '있음' : '없음'));
+      log(' - 홈 화면 앱으로 열림: ' + (standalone ? '예' : '아니오'));
+      log(' - 주소 보안(HTTPS): ' + (window.isSecureContext ? '예' : '아니오'));
+      log(' - 기기: ' + ua);
+      if (isIOS && !standalone) log('→ 사파리로 열어 공유 버튼 → "홈 화면에 추가" 후, 홈 화면의 아이콘으로 다시 여세요.');
+      return;
+    }
+    if (!window.VAPID_KEY) { log('알림 키가 없습니다. FaceAuth 설정 프로그램에 나온 QR로 이 페이지를 여세요.'); return; }
+    const reg = await navigator.serviceWorker.register('sw.js');
+    await navigator.serviceWorker.ready;
+    const perm = await Notification.requestPermission();
+    log('알림 권한: ' + perm);
+    if (perm !== 'granted') return;
+    let sub = await reg.pushManager.getSubscription();
+    if (sub) { await sub.unsubscribe(); }   // always make a fresh one for the test
+    sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToU8(window.VAPID_KEY) });
+    const txt = JSON.stringify(sub.toJSON());
+    $('out').value = txt;
+    try { showQr(compact(sub)); } catch (e) { log('QR 표시 오류: ' + e); }
+    log('구독 완료 (' + txt.length + '자). 아래 정보를 PC로 옮기세요.');
+  } catch (e) { log('오류: ' + e); }
+};
+
+$('local').onclick = async () => {
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    await reg.showNotification('FaceAuth', { body: '이 기기에서 알림 표시 시험', icon: 'icon-192.png' });
+  } catch (e) { log('오류: ' + e); }
+};
+
+$('copy').onclick = async () => {
+  try { await navigator.clipboard.writeText($('out').value); log('복사했습니다.'); }
+  catch (_) { $('out').select(); document.execCommand('copy'); log('복사했습니다.'); }
+};
+</script>
+</body>
+</html>
